@@ -50,7 +50,7 @@ No Windows:
 - o programa fica em `%USERPROFILE%\meta-ads-mcp` (a mesma estrutura do Mac: `clientes\`, `relatorios\`, `historico\`);
 - o app abre pelo **Menu Iniciar** ou pelo atalho **Impera Meta MCP** na Área de Trabalho, numa janela própria do Chrome ou do Edge;
 - o servidor `meta-ads` é ligado ao Claude Desktop (inclusive na versão do Claude instalada pela Microsoft Store);
-- **Manter em segundo plano** funciona como no Mac: ligado, o painel continua ativo com a janela fechada, volta sozinho quando você entra no Windows e avisa por notificação quando sair versão nova. Desligado, fechar a janela encerra o painel depois de alguns minutos;
+- **Manter em segundo plano** funciona como no Mac: ligado, o painel continua ativo com a janela fechada, volta sozinho quando você entra no Windows e avisa por notificação quando sair versão nova. Desligado, fechar a janela encerra o painel depois de alguns minutos. No Gerenciador de Tarefas, em Aplicativos de inicialização, ele pode aparecer como "Python";
 - o cofre no Chaveiro ainda é só do Mac; no Windows o token fica no arquivo do cliente, que só o seu usuário do Windows lê;
 - para desinstalar: **Configurações > Aplicativos > Impera Meta MCP > Desinstalar** (clientes, tokens e relatórios ficam na pasta);
 - se algo der errado, o registro da instalação fica em `%TEMP%\impera-meta-mcp-instalacao.log`.
