@@ -152,6 +152,75 @@ info_m = plistlib.loads((montado / "Contents/Info.plist").read_bytes())
 check("bundle do app usa a logo (sem o catálogo de ícone padrão do applet)", "CFBundleIconName" not in info_m and info_m["CFBundleIconFile"] == "icone" and "LSUIElement" not in info_m)
 check("script do app nativo: menu Editar para colar o token e Cmd+W para fechar", '"paste:", "v"' in script and '"performClose:", "w"' in script)
 
+# ── 5b. segundo plano no Windows, com um registro do Windows falso (a instalação real é testada em test_windows.py) ──
+class RegistroFalso:
+    """O mínimo do winreg que o painel usa, em memória."""
+    HKEY_CURRENT_USER, KEY_SET_VALUE, REG_SZ = "HKCU", 2, 1
+
+    def __init__(self):
+        self.valores, self.negar = {}, False
+
+    class _Chave(str):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def CreateKeyEx(self, raiz, chave, reservado, acesso):
+        if self.negar:
+            raise PermissionError(13, "Acesso negado")
+        return self._Chave(chave)
+
+    def OpenKey(self, raiz, chave, reservado, acesso):
+        if not any(k == chave for k, _ in self.valores):
+            raise FileNotFoundError(2, "não existe")
+        return self._Chave(chave)
+
+    def SetValueEx(self, k, nome, reservado, tipo, valor): self.valores[(str(k), nome)] = valor
+
+    def DeleteValue(self, k, nome):
+        if (str(k), nome) not in self.valores:
+            raise FileNotFoundError(2, "não existe")
+        del self.valores[(str(k), nome)]
+
+
+reg = RegistroFalso(); sys.modules["winreg"] = reg; painel.WINDOWS = True
+RUN = (painel.RUN_WINDOWS, "Impera Meta MCP")
+reg.valores[(painel.RUN_APROVADOS, "Impera Meta MCP")] = b"\x03"  # desligado antes no Gerenciador de Tarefas
+res = painel.op_segundo_plano(None, True)
+check("Windows: ligar segundo plano registra o início com o Windows e grava a escolha", res == {"ok": True, "segundo_plano": True}
+      and reg.valores.get(RUN, "").endswith(f'"{inst5 / "painel.py"}" --iniciar-com-windows') and painel.segundo_plano(), reg.valores.get(RUN))
+check("Windows: ligar pelo app desfaz o bloqueio do Gerenciador de Tarefas", (painel.RUN_APROVADOS, "Impera Meta MCP") not in reg.valores)
+reg.valores[RUN] = "comando de uma versão antiga"; painel.recarregar_servico()
+check("Windows: atualizar o app corrige o comando de início", "--iniciar-com-windows" in reg.valores[RUN])
+check("Windows: a chave fica disponível no app", painel.op_estado()["segundo_plano_disponivel"] is True)
+painel.op_segundo_plano(None, False)
+check("Windows: desligar remove o início com o Windows", RUN not in reg.valores and not painel.segundo_plano())
+painel.op_segundo_plano(None, False); painel.recarregar_servico()
+check("Windows: desligar de novo não dá erro, e atualizar desligado não religa", RUN not in reg.valores)
+reg.negar = True
+try:
+    painel.op_segundo_plano(None, True); recusa = ""
+except painel.Erro as e:
+    recusa = str(e)
+check("Windows: registro bloqueado vira aviso claro e nada é gravado", "não deixou" in recusa and not painel.segundo_plano(), recusa)
+painel.WINDOWS = False; del sys.modules["winreg"]
+
+home7, inst7 = instalacao()
+p = subprocess.run([PY, str(inst7 / "painel.py"), "--iniciar-com-windows"], cwd=str(inst7), env=dict(os.environ, HOME=str(home7)), timeout=30)
+check("início com o computador: com segundo plano desligado, não sobe nada", p.returncode == 0 and estado(inst7) is None)
+(inst7 / ".env").write_text("SEGUNDO_PLANO=1\n")
+cmd7 = [PY, str(inst7 / "painel.py"), "--iniciar-com-windows", "--ocioso", "2"]
+p7 = subprocess.Popen(cmd7, cwd=str(inst7), env=dict(os.environ, HOME=str(home7)), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+esperar(lambda: estado(inst7) is not None); e7 = estado(inst7)
+r7 = subprocess.run(cmd7, cwd=str(inst7), env=dict(os.environ, HOME=str(home7)), timeout=30)
+check("início com o computador: sobe o painel, e uma segunda chamada não sobe outro", r7.returncode == 0 and estado(inst7) == e7 and p7.poll() is None)
+r7 = rodar(inst7, home7, "--url")
+check("abrir o app depois usa o painel que já estava em segundo plano", estado(inst7) == e7 and str(e7["porta"]) in r7.stdout)
+novo = subprocess.Popen([PY, str(inst7 / "painel.py"), "--servir", "--ocioso", "2"], cwd=str(inst7), env=dict(os.environ, HOME=str(home7)),
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # corrida: dois painéis subiram juntos
+esperar(lambda: (estado(inst7) or {}).get("pid") == novo.pid)
+check("dois painéis ao mesmo tempo: só o dono do estado segue em segundo plano", esperar(lambda: p7.poll() is not None, 25) and novo.poll() is None)
+novo.terminate(); novo.wait(timeout=10)
+
 # ── 6. interface: permissões, histórico e segundo plano ──
 home6, inst6 = instalacao()
 (inst6 / "clientes/alfa.env").write_text("NOME=Alfa\nMETA_ACCESS_TOKEN=TOKEN_TESTE_APP\nMETA_AD_ACCOUNT_ID=111\nPERMISSOES=\n")
@@ -201,8 +270,18 @@ with sync_playwright() as pw:
     check("teto inválido recusado", "ORCAMENTO_MAX_DIA=1500" in (inst6 / "clientes/alfa.env").read_text())
     fundo = pg.locator("#chk-fundo")
     check("chave de segundo plano no rodapé", pg.locator("#fundo").inner_text().startswith("Manter em segundo plano"))
-    if fundo.is_disabled():  # fora do Mac a chave fica desligada; a API foi testada acima
-        check("fora do Mac, a chave de segundo plano aparece desabilitada", sys.platform != "darwin")
+    if fundo.is_disabled():  # no Linux (onde os testes rodam) a chave fica desligada; a API foi testada acima
+        check("fora do Mac e do Windows, a chave de segundo plano aparece desabilitada", sys.platform.startswith("linux"))
+    textos = pg.evaluate("""() => {
+      const antes = { ...estado }, ler = (e) => { Object.assign(estado, e); desenharFundo();
+        return [document.querySelector("#fundo").innerText, document.querySelector("#chk-fundo").disabled]; };
+      const w = { sistema: "windows", segundo_plano_disponivel: true };
+      const r = [ler({ ...w, segundo_plano: false }), ler({ ...w, segundo_plano: true }), ler({ ...w, sistema: "mac", segundo_plano: true })];
+      Object.assign(estado, antes); desenharFundo(); return r; }""")
+    check("no Windows a chave funciona e o texto fala do computador, não do Mac", not textos[0][1] and not textos[1][1]
+          and "encerra o painel depois de alguns minutos" in textos[0][0] and "ao ligar o computador" in textos[1][0]
+          and "Mac" not in textos[0][0] + textos[1][0], textos[1][0].replace("\n", " ")[:120])
+    check("no Mac o texto continua o mesmo", "volta sozinho ao ligar o Mac" in textos[2][0])
     pg.locator("#permissoes").scroll_into_view_if_needed()
     (REPO / "testes/shots").mkdir(exist_ok=True)
     pg.screenshot(path=str(REPO / "testes/shots/permissoes.png"))

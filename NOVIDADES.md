@@ -1,5 +1,16 @@
 # Novidades
 
+## 6.9.0
+
+**"Manter em segundo plano" agora funciona no Windows.**
+
+- Com a chave ligada, você pode fechar a janela: o painel continua ativo, volta sozinho quando você liga o computador e entra no Windows, e uma notificação avisa quando sair versão nova. Não pede administrador.
+- A chave começa desligada. Para ligar: no app, embaixo na coluna da esquerda, **Manter em segundo plano**. Desligada, fechar a janela encerra o painel depois de alguns minutos, como antes.
+- Desinstalar o app também tira o início junto com o Windows.
+- O acesso do Claude à Meta não depende dessa chave: continua funcionando com o app aberto ou fechado, no Mac e no Windows.
+- Mais firme nos dois sistemas: se dois painéis subirem ao mesmo tempo, só um segue ativo.
+- No Mac, o "Manter em segundo plano" continua igual. Atualize pelo app, feche o Claude por completo e abra de novo.
+
 ## 6.8.0
 
 Instalador de verdade no Mac e versão para Windows.

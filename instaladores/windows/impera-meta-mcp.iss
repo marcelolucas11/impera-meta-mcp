@@ -44,6 +44,12 @@ pt.FinishedLabel=O Impera Meta MCP está instalado. Abra pelo Menu Iniciar ou pe
 Source: "..\..\dist\win\impera-meta-mcp\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\dist\win\uv.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
+[Registry]
+; O app cria estas chaves quando a pessoa liga "Manter em segundo plano" (e no primeiro aviso de versão nova).
+; Aqui o instalador só garante que a desinstalação as remova.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Impera Meta MCP"; Flags: uninsdeletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\Impera.MetaMCP"; ValueType: none; Flags: uninsdeletekey dontcreatekey
+
 [Run]
 Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-X utf8 ""{app}\painel.py"" --abrir"; WorkingDir: "{app}"; Description: "Abrir o Impera Meta MCP agora"; Flags: postinstall nowait skipifsilent skipifdoesntexist
 

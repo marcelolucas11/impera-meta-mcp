@@ -40,7 +40,10 @@ História, decisões, estado atual e pendências: `docs/CONTEXTO.md`.
 - Mesma pasta (`%USERPROFILE%\meta-ads-mcp`), mesmo `server.py` e mesmo painel. `painel.py --instalar-app` cria atalhos no Menu Iniciar e na Área de Trabalho (PowerShell + WScript.Shell) para `pythonw.exe -X utf8 painel.py --abrir`, que abre o painel numa janela `--app` do Chrome/Edge/Brave.
 - O Claude Desktop sobe o servidor com `python.exe -X utf8 server.py`. O registro vai para `%APPDATA%\Claude` e também para `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude` (Claude instalado como MSIX).
 - Processos em separado no Windows usam `CREATE_NO_WINDOW` (`_em_separado()` no painel); a fila de escritas usa `msvcrt` no lugar do `fcntl`.
-- Ainda só no Mac: segundo plano (launchd), cofre no Chaveiro, avisos de versão nova pela Central de Notificações.
+- Segundo plano = valor `Impera Meta MCP` na chave Run do usuário (`HKCU\...\CurrentVersion\Run`), que roda `pythonw.exe -X utf8 painel.py --iniciar-com-windows`. Não há processo supervisor: o painel já roda separado da janela, e `SEGUNDO_PLANO=1` só o impede de se encerrar por ociosidade. A desinstalação remove a chave (`[Registry]` no `.iss`).
+- `Painel.allow_reuse_address` é falso no Windows: com `SO_REUSEADDR`, dois painéis escutariam a mesma porta.
+- Aviso de versão nova = notificação do Windows (PowerShell + WinRT), com a identidade `Impera.MetaMCP` em `HKCU\Software\Classes\AppUserModelId`.
+- Ainda só no Mac: cofre no Chaveiro.
 - `testes/test_windows.py` confere uma instalação real; roda no job `windows` do Actions.
 
 ## App do Mac

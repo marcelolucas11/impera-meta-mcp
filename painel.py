@@ -143,7 +143,7 @@ def op_estado() -> dict:
         } for cid, v in cs.items()],
         "rotulos_permissoes": server.PERMISSOES,
         "segundo_plano": segundo_plano(),
-        "segundo_plano_disponivel": sys.platform == "darwin" and bool(shutil.which("launchctl")),
+        "segundo_plano_disponivel": WINDOWS or (sys.platform == "darwin" and bool(shutil.which("launchctl"))),
         "token_antigo": bool(raiz) and raiz != configurar.PLACEHOLDER,
         "claude": _claude(),
         "sistema": "windows" if WINDOWS else ("mac" if sys.platform == "darwin" else "linux"),
@@ -284,7 +284,7 @@ def op_historico(cid: str) -> dict:
     return {"acoes": server.historico(cid, 30)}
 
 
-# ───────────────────────── segundo plano (launchd) ─────────────────────────
+# ───────────────────────── segundo plano (launchd no Mac, chave Run no Windows) ─────────────────────────
 
 def _plist_launchd() -> Path:
     return Path.home() / "Library" / "LaunchAgents" / f"{ROTULO_LAUNCHD}.plist"
@@ -341,10 +341,64 @@ def _escrever_plist() -> Path:
     return destino
 
 
+# No Windows não há launchd: o painel já roda separado da janela, então "segundo plano" é não se encerrar por
+# ociosidade e voltar ao entrar no Windows, pela chave Run do próprio usuário (não pede administrador).
+RUN_WINDOWS = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_APROVADOS = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+AVISOS_ID = "Impera.MetaMCP"  # identidade do app nas notificações do Windows
+
+
+def _python_sem_janela() -> Path:
+    """No Windows, o pythonw.exe do app: roda sem abrir a janela preta do console."""
+    exe = Path(sys.executable)
+    return exe.with_name("pythonw.exe") if exe.with_name("pythonw.exe").is_file() else exe
+
+
+def _comando_inicio_windows() -> str:
+    return f'"{_python_sem_janela()}" -X utf8 "{BASE / "painel.py"}" --iniciar-com-windows'
+
+
+def _apagar_valor(winreg, chave: str, nome: str) -> None:
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, chave, 0, winreg.KEY_SET_VALUE) as k:
+            winreg.DeleteValue(k, nome)
+    except FileNotFoundError:
+        pass
+
+
+def _inicio_windows(ativo: bool) -> None:
+    """Liga ou desliga o início do painel junto com o Windows, só para este usuário."""
+    import winreg
+    if not ativo:
+        _apagar_valor(winreg, RUN_WINDOWS, NOME_APP)
+        return
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_WINDOWS, 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, NOME_APP, 0, winreg.REG_SZ, _comando_inicio_windows())
+
+
+def _op_segundo_plano_windows(ativo: bool) -> dict:
+    """O painel em execução segue como está: só muda se ele se encerra sem janela e se volta com o Windows."""
+    try:
+        _inicio_windows(ativo)
+        if ativo:  # se o item tinha sido desligado no Gerenciador de Tarefas, religar aqui vale
+            import winreg
+            _apagar_valor(winreg, RUN_APROVADOS, NOME_APP)
+    except OSError as e:
+        raise Erro(f"O Windows não deixou mudar os aplicativos que iniciam com ele ({e.strerror or type(e).__name__}).")
+    configurar.gravar_env(configurar.ENV, {"SEGUNDO_PLANO": "1" if ativo else "0"})
+    return {"ok": True, "segundo_plano": ativo}
+
+
 def recarregar_servico(atraso: float = 0) -> None:
     """Reescreve o serviço do launchd e o recarrega (depois de atualizar o app ou mudar o programa).
     Roda num processo à parte, para sobreviver ao bootout do painel que o chamou."""
     if not segundo_plano():
+        return
+    if WINDOWS:  # só confere o comando que roda ao entrar no Windows
+        try:
+            _inicio_windows(True)
+        except OSError as e:
+            print(f"Não consegui manter o início com o Windows: {e}", file=sys.stderr)
         return
     _escrever_plist()
     if sys.platform != "darwin" or not shutil.which("launchctl"):
@@ -359,6 +413,8 @@ def recarregar_servico(atraso: float = 0) -> None:
 def op_segundo_plano(srv, ativo: bool) -> dict:
     """Ligado: o painel roda pelo launchd (continua com o app fechado e volta ao ligar o Mac).
     Desligado: fechar o app encerra o painel."""
+    if WINDOWS:
+        return _op_segundo_plano_windows(ativo)
     alvo = _uid_alvo()
     configurar.gravar_env(configurar.ENV, {"SEGUNDO_PLANO": "1" if ativo else "0"})
     if ativo:
@@ -502,6 +558,9 @@ def op_migrar(dados: dict) -> dict:
 
 class Painel(ThreadingHTTPServer):
     daemon_threads = True
+    # No Windows, SO_REUSEADDR deixa dois processos escutarem a mesma porta ao mesmo tempo. Sem ele, o painel
+    # novo espera o antigo soltar a porta (atualização, início com o Windows).
+    allow_reuse_address = not WINDOWS
     chave = ""
     manter_estado = False  # True quando outro processo assume a mesma porta e chave (atualização)
     codigo_saida = 0  # 75 sob o launchd = "reinicie com o código novo"
@@ -650,6 +709,16 @@ def _gravar_estado(porta: int, chave: str) -> None:
     os.chmod(ESTADO, 0o600)
 
 
+def _outro_assumiu() -> bool:
+    """True quando outro processo do painel é o dono do estado (ex.: o app foi aberto no mesmo instante em que o
+    painel voltava com o computador). O que ficou para trás não pode seguir em segundo plano para sempre."""
+    try:
+        pid = json.loads(ESTADO.read_text()).get("pid")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return bool(pid) and pid != os.getpid()
+
+
 def servir(porta: int = 0, ocioso: int = OCIOSO_S, reaproveitar: bool = False) -> None:
     chave = None
     if reaproveitar:  # depois de uma atualização: mesma porta e mesma chave da janela já aberta
@@ -678,7 +747,7 @@ def servir(porta: int = 0, ocioso: int = OCIOSO_S, reaproveitar: bool = False) -
         proxima_busca = time.time() + 120
         while True:
             time.sleep(5)
-            fundo = segundo_plano() or bool(os.environ.get("IMPERA_LAUNCHD"))
+            fundo = (segundo_plano() or bool(os.environ.get("IMPERA_LAUNCHD"))) and not _outro_assumiu()
             with srv.trava:
                 parado = srv.ativos == 0 and not fundo and time.time() - srv.ultimo > ocioso
             if parado:
@@ -712,10 +781,44 @@ def _avisar_versao_nova() -> None:
     if not info.get("disponivel") or (marca.exists() and marca.read_text().strip() == info["nova"]):
         return
     marca.write_text(info["nova"])
+    texto = f"Versão {info['nova']} disponível. Abra o app e clique em Atualizar agora."
     if sys.platform == "darwin":
-        texto = f"Versão {info['nova']} disponível. Abra o app e clique em Atualizar agora."
         subprocess.run(["osascript", "-e", f'display notification "{texto}" with title "{NOME_APP}"'],
                        capture_output=True, timeout=10, check=False)
+    elif WINDOWS:
+        _notificar_windows(texto)
+
+
+_SCRIPT_AVISO = r"""
+$ErrorActionPreference = 'Stop'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$x = New-Object Windows.Data.Xml.Dom.XmlDocument
+$x.LoadXml('<toast><visual><binding template=''ToastGeneric''><text></text><text></text></binding></visual></toast>')
+$t = $x.GetElementsByTagName('text')
+$t.Item(0).AppendChild($x.CreateTextNode($env:IMPERA_TITULO)) | Out-Null
+$t.Item(1).AppendChild($x.CreateTextNode($env:IMPERA_TEXTO)) | Out-Null
+$n = New-Object Windows.UI.Notifications.ToastNotification $x
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:IMPERA_AVISOS_ID).Show($n)
+"""
+
+
+def _notificar_windows(texto: str) -> str:
+    """Notificação do Windows com o nome e a logo do app. Devolve "" se deu certo, ou o motivo.
+    Um aviso que não aparece nunca derruba o painel."""
+    try:
+        import winreg
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, rf"Software\Classes\AppUserModelId\{AVISOS_ID}", 0,
+                                winreg.KEY_SET_VALUE) as k:
+            winreg.SetValueEx(k, "DisplayName", 0, winreg.REG_SZ, NOME_APP)
+            winreg.SetValueEx(k, "IconUri", 0, winreg.REG_SZ, str(RECURSOS / "icone.png"))
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                            "-Command", _SCRIPT_AVISO], capture_output=True, text=True, errors="replace", timeout=60,
+                           env=dict(os.environ, IMPERA_TITULO=NOME_APP, IMPERA_TEXTO=texto, IMPERA_AVISOS_ID=AVISOS_ID),
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+        return "" if r.returncode == 0 else (r.stderr or r.stdout or "falhou").strip()[:300]
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"{type(e).__name__}: {e}"[:300]
 
 
 # ───────────────────────── abrir / instalar ─────────────────────────
@@ -863,8 +966,7 @@ def _criar_atalhos_windows() -> Optional[Path]:
     """Menu Iniciar e Área de Trabalho. O atalho usa o pythonw.exe (sem janela preta) e abre o painel numa janela
     própria do Chrome/Edge. Criado por um script do PowerShell, com os caminhos passados por variáveis de ambiente
     (nada de montar comando com caminho do usuário no meio)."""
-    exe = Path(sys.executable)
-    janela = exe.with_name("pythonw.exe") if exe.with_name("pythonw.exe").is_file() else exe
+    janela = _python_sem_janela()
     menu = caminho_app()
     menu.parent.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, IMPERA_LNK_MENU=str(menu), IMPERA_NOME=NOME_APP, IMPERA_ALVO=str(janela),
@@ -1026,6 +1128,7 @@ def main() -> None:
     ap.add_argument("--url", action="store_true", help="garante o painel no ar e imprime o endereço (usado pelo app)")
     ap.add_argument("--abrir-navegador", action="store_true")
     ap.add_argument("--ao-fechar-app", action="store_true")
+    ap.add_argument("--iniciar-com-windows", action="store_true", help="painel em segundo plano ao entrar no Windows (uso interno)")
     ap.add_argument("--motivo", default="")
     a = ap.parse_args()
 
@@ -1044,6 +1147,13 @@ def main() -> None:
             encerrar_servidor()
         return
 
+    if a.iniciar_com_windows:
+        # Chamado pela chave Run. Se a pessoa desligou o segundo plano ou já abriu o app, não sobe outro painel.
+        if segundo_plano() and not _no_ar():
+            if sys.stderr is None:  # o pythonw.exe não tem console: erros vão para o painel.log
+                sys.stdout = sys.stderr = open(BASE / "painel.log", "a", encoding="utf-8", buffering=1)
+            servir(ocioso=a.ocioso, reaproveitar=True)
+        return
     if a.servir:
         servir(a.porta, a.ocioso, a.reaproveitar)
         return

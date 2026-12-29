@@ -180,8 +180,22 @@ jobs:
           $p = Start-Process dist\Impera-Meta-MCP-Instalador.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=inno.log' -Wait -PassThru
           Get-Content "$env:TEMP\impera-meta-mcp-instalacao.log" -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { Get-Content inno.log -Tail 40; exit 1 }
-          & "$env:USERPROFILE\meta-ads-mcp\.venv\Scripts\python.exe" testes\test_windows.py
+          & "$env:USERPROFILE\meta-ads-mcp\.venv\Scripts\python.exe" testes\test_windows.py --manter-inicio
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Desinstalar com o segundo plano ligado não deixa nada iniciando com o Windows
+        shell: powershell
+        run: |
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          if (-not (Get-ItemProperty $run -Name 'Impera Meta MCP' -ErrorAction SilentlyContinue)) { Write-Host 'o teste devia ter deixado o início ligado'; exit 1 }
+          Start-Process "$env:USERPROFILE\meta-ads-mcp\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          foreach ($i in 1..60) {
+            if (-not (Test-Path "$env:USERPROFILE\meta-ads-mcp\painel.py") -and -not (Test-Path "$env:USERPROFILE\meta-ads-mcp\unins000.exe")) { break }
+            Start-Sleep 1
+          }
+          if (Get-ItemProperty $run -Name 'Impera Meta MCP' -ErrorAction SilentlyContinue) { Write-Host "::error::o início com o Windows ficou depois de desinstalar"; exit 1 }
+          if (Test-Path 'HKCU:\Software\Classes\AppUserModelId\Impera.MetaMCP') { Write-Host "::error::a identidade das notificações ficou depois de desinstalar"; exit 1 }
+          if (-not (Test-Path "$env:USERPROFILE\meta-ads-mcp\.env")) { Write-Host "::error::os ajustes do usuário sumiram ao desinstalar"; exit 1 }
+          Write-Host 'Desinstalação conferida.'
       - name: Instalar pela linha do PowerShell (irm | iex), em outro perfil, baixando e conferindo o pacote
         shell: powershell
         run: |

@@ -50,7 +50,8 @@ No Windows:
 - o programa fica em `%USERPROFILE%\meta-ads-mcp` (a mesma estrutura do Mac: `clientes\`, `relatorios\`, `historico\`);
 - o app abre pelo **Menu Iniciar** ou pelo atalho **Impera Meta MCP** na Área de Trabalho, numa janela própria do Chrome ou do Edge;
 - o servidor `meta-ads` é ligado ao Claude Desktop (inclusive na versão do Claude instalada pela Microsoft Store);
-- **Manter em segundo plano** e o cofre no Chaveiro ainda são só do Mac; no Windows o token fica no arquivo do cliente, que só o seu usuário do Windows lê;
+- **Manter em segundo plano** funciona como no Mac: ligado, o painel continua ativo com a janela fechada, volta sozinho quando você entra no Windows e avisa por notificação quando sair versão nova. Desligado, fechar a janela encerra o painel depois de alguns minutos;
+- o cofre no Chaveiro ainda é só do Mac; no Windows o token fica no arquivo do cliente, que só o seu usuário do Windows lê;
 - para desinstalar: **Configurações > Aplicativos > Impera Meta MCP > Desinstalar** (clientes, tokens e relatórios ficam na pasta);
 - se algo der errado, o registro da instalação fica em `%TEMP%\impera-meta-mcp-instalacao.log`.
 
@@ -80,7 +81,7 @@ Instalar por cima com o botão de download ou com a linha do Terminal também pr
 | Rodapé da coluna | Ligação com o Claude Desktop, **Manter em segundo plano**, versão e **Buscar atualização**. |
 
 - **Dock**: o app tem janela própria e mostra o ponto de "aberto" embaixo do ícone. Clicar no ícone com o app aberto só traz a janela para a frente. Fechar a janela fecha o app e o ponto some.
-- **Manter em segundo plano**: ligado, o painel continua ativo com o app fechado, volta sozinho ao ligar o Mac e avisa quando sair versão nova. Desligado, fechar o app encerra tudo.
+- **Manter em segundo plano**: ligado, o painel continua ativo com o app fechado, volta sozinho ao ligar o Mac (ou ao entrar no Windows) e avisa quando sair versão nova. Desligado, fechar o app encerra tudo (no Windows, alguns minutos depois).
 - A conexão do Claude com a Meta não depende do app: o Claude Desktop sobe o servidor sozinho, com o app aberto ou fechado.
 - O token é digitado no app e nunca volta a aparecer: nem na janela, nem em log.
 - O painel só atende este Mac (127.0.0.1) e exige uma chave aleatória por sessão.

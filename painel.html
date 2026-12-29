@@ -240,8 +240,8 @@ function desenharFundo() {
   $("#fundo").innerHTML = `<label class="chave"><input type="checkbox" id="chk-fundo" ${ligado ? "checked" : ""} ${disponivel ? "" : "disabled"}>
       <span class="trilho" aria-hidden="true"></span>
       <span><b>Manter em segundo plano</b>
-      <small>${!disponivel && windows() ? "Por enquanto, só no Mac. No Windows, fechar a janela encerra o painel depois de alguns minutos."
-                       : ligado ? "Fechar o app deixa o painel ativo, e ele volta sozinho ao ligar o Mac. Avisa quando houver versão nova."
+      <small>${ligado ? `Fechar o app deixa o painel ativo, e ele volta sozinho ao ligar o ${windows() ? "computador" : "Mac"}. Avisa quando houver versão nova.`
+                       : windows() ? "Fechar a janela encerra o painel depois de alguns minutos."
                        : "Fechar o app encerra o painel."} O Claude acessa a Meta com o app aberto ou fechado.</small></span></label>
     <div id="msg-fundo"></div>`;
 }

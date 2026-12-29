@@ -47,6 +47,7 @@ A ponte do Claude com a Meta é o servidor, não o app: funciona com o app abert
 | 5.0.0 | Permissões de alteração por cliente e 7 ferramentas de escrita; app nativo no Dock (ponto de aberto, uma janela só, fechar = sair); Manter em segundo plano (LaunchAgent). |
 | 5.0.1 | Ícone: o `osacompile` usava o ícone padrão do `Assets.car` (`CFBundleIconName`); agora é a logo. |
 | 5.0.2 | Em Itens de Início de Sessão o segundo plano aparece como Impera Meta MCP (antes "python"): o serviço roda de dentro do `.app`. |
+| 6.9.0 | Manter em segundo plano também no Windows (chave Run do usuário, `--iniciar-com-windows`), aviso de versão nova por notificação do Windows; dois painéis nunca dividem a mesma porta, e o que sobrar de uma corrida se encerra. |
 | 5.0.3 | Métricas de vídeo em `consultar_insights` (`com_video`) e tipo do criativo em `estrutura_conta`. |
 | 5.0.4 | Tipo do ID (campanha/conjunto/anúncio) descoberto sem depender do `metadata` da Meta, que vinha vazio ou com nomes antigos e travava `duplicar` e `alterar_orcamento`. |
 | 5.0.5 | Chave por cliente "Exigir período" (`EXIGIR_PERIODO=1`); `estrutura_conta` com `desde`/`ate` lista só o que veiculou no período (ativo ou pausado, com `gasto_periodo`); `duplicar` com `orcamento_diario` da cópia (teto conferido contra o valor novo) e teto aplicado aos conjuntos de campanha sem orçamento de campanha. |
@@ -105,7 +106,7 @@ Tudo em `~/meta-ads-mcp`:
 | `.versoes-anteriores/` | Cópia da versão anterior a cada atualização | Nunca |
 | Programa (`server.py`, `painel.py`, etc.) | Código | Sim |
 
-Fora da pasta: o app em `/Applications/Impera Meta MCP.app` (ou `~/Applications`), o registro do servidor em `~/Library/Application Support/Claude/claude_desktop_config.json` (nome `meta-ads`) e, com segundo plano ligado, `~/Library/LaunchAgents/local.impera.meta-mcp.plist`.
+Fora da pasta: o app em `/Applications/Impera Meta MCP.app` (ou `~/Applications`), o registro do servidor em `~/Library/Application Support/Claude/claude_desktop_config.json` (nome `meta-ads`) e, com segundo plano ligado, `~/Library/LaunchAgents/local.impera.meta-mcp.plist`. No Windows, o segundo plano é o valor `Impera Meta MCP` em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 
 Atualização e reinstalação nunca escrevem nos itens marcados "Nunca".
 
